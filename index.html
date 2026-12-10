@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Flight Analyser</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="parser.js" defer></script>
+  <script src="plots.js" defer></script>
+  <script src="guidance.js" defer></script>
+  <script src="health.js" defer></script>
+  <script src="report.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="frame mast-inner">
+      <div class="brand"><span class="mark"><img src="Angular%20Red-Black%20Flight%20Emblem.png" alt=""></span><span>Flight <b>Analyser</b></span></div>
+      <div class="header-actions"><span class="local"><i></i> Local processing</span><button class="button primary" id="open">Open log</button></div>
+    </div>
+  </header>
+  <main class="frame">
+    <input id="file" type="file" hidden>
+    <div class="status" id="status" role="status" hidden><span id="status-text"></span><progress id="progress" max="1" value="0"></progress></div>
+    <section id="welcome">
+      <p class="upper">Flight data and diagnostics</p>
+      <h1>See what happened<br>in your log.</h1>
+      <p class="intro">Open a flight recording to trace warnings, inspect sensor values and follow the recorded route.</p>
+      <button id="drop" class="drop">
+        <span class="drop-icon" aria-hidden="true">↑</span>
+        <strong>Drop a log file here</strong>
+        <span>or browse files</span>
+      </button>
+      <p class="formats">ArduPilot DataFlash BIN · PX4 ULog · CSV / TSV · JSON / JSON Lines · UTF-8 text</p>
+      <p class="quiet">Files are read in this browser and stay on your device.</p>
+    </section>
+    <section id="workspace" hidden>
+      <div class="file-header">
+        <div class="filename"><p class="upper" id="format"></p><h1 id="file-name"></h1><p id="file-meta" class="quiet"></p></div>
+        <button class="button" id="report">View report</button>
+      </div>
+      <nav id="tabs" aria-label="Log views">
+        <button data-tab="overview" aria-current="page">Overview</button>
+        <button data-tab="health">Health</button>
+        <button data-tab="events">Events <span id="event-badge"></span></button>
+        <button data-tab="signals">Signals</button>
+        <button data-tab="parameters">Parameters</button>
+        <button data-tab="report">Report</button>
+      </nav>
+      <div class="data-notice" id="notice" hidden></div>
+      <div class="rangebar">
+        <span id="range-label">View range</span>
+        <label>From <input type="number" id="from" step="any" aria-label="Window start"></label>
+        <label>to <input type="number" id="to" step="any" aria-label="Window end"></label>
+        <button class="button small" id="apply">Apply</button>
+        <button class="button small" id="full">Full log</button>
+        <label id="armed-select-label" hidden>Armed window <select id="armed-select"></select></label>
+        <span id="cursor" class="cursor" aria-live="polite"></span>
+      </div>
+      <section data-page="overview">
+        <div class="metrics" id="metrics"></div>
+        <div class="two-col">
+          <article class="card map-card">
+            <div class="card-head"><div><p class="upper">Position</p><h2>Route map</h2></div><button id="route-export" class="button small">GeoJSON</button></div>
+            <div id="map-controls"></div>
+            <div class="map-view" id="map-view"><canvas id="map" aria-label="Geographic route plot with north up"></canvas></div>
+            <div class="card-foot" id="map-footer"><span id="route-stats"></span><a id="open-map" target="_blank" rel="noopener noreferrer">OpenStreetMap ↗</a></div>
+          </article>
+          <article class="card highlights">
+            <div class="card-head"><div><p class="upper">Diagnostics</p><h2>What happened</h2></div><button id="all-events" class="button small">View events</button></div>
+            <div id="highlights"></div>
+          </article>
+        </div>
+        <article class="card trends">
+          <div class="card-head"><div><p class="upper">Telemetry</p><h2>Key signals</h2></div><button id="explore" class="button small">Explore signals</button></div>
+          <div id="overview-plots" class="plots"></div>
+        </article>
+      </section>
+      <section data-page="events" hidden>
+        <article class="card">
+          <div class="card-head"><div><p class="upper">Diagnostics</p><h2>Issue groups</h2></div></div>
+          <div class="table-wrap" id="groups"></div>
+        </article>
+        <article class="card">
+          <div class="card-head"><div><p class="upper">In recording order by time</p><h2>Event timeline</h2></div><button class="button small" id="export-events">Export events CSV</button></div>
+          <div class="toolbar">
+            <label class="search"><span>Search events</span><input type="search" id="event-filter" placeholder="e.g. compass, failsafe, Loiter"></label>
+            <label><span>Severity</span><select id="severity"><option>All</option><option value="Errors">Critical + errors</option><option>Critical</option><option>Error</option><option>Warning</option><option>Recovery</option><option>Activity</option><option>Info</option></select></label>
+          </div>
+          <div id="event-list" class="table-wrap"></div><div id="event-pagination" class="pagination"></div>
+        </article>
+      </section>
+      <section data-page="signals" hidden>
+        <div class="two-col signal-layout">
+          <article class="card">
+            <div class="card-head"><div><p class="upper">Signal catalog</p><h2>Find a field</h2></div></div>
+            <div class="toolbar signal-filters">
+              <label class="search"><span>Search fields</span><input type="search" id="signal-filter" placeholder="e.g. Alt, BAT, XKF1, RCIN"></label>
+              <label><span>Message</span><select id="stream"></select></label>
+            </div>
+            <div id="shortcuts">
+              <h3 class="shortcut-title">Signal shortcuts</h3>
+              <div id="presets" class="chips"></div>
+              <p id="preset-help" class="preset-help" aria-live="polite" hidden></p>
+            </div>
+            <div id="signal-list"></div>
+          </article>
+          <article class="card">
+            <div class="card-head"><div><p class="upper">Telemetry</p><h2>Signal plots</h2></div><button class="button small" id="export-plots">Export plotted CSV</button></div>
+            <div id="chosen" class="chips chosen"></div>
+            <div id="signals-hint" class="quiet inset">Choose up to four fields. Drag across any plot to zoom both the chart and the route.</div>
+            <div id="signal-plots" class="plots"></div>
+            <div id="signal-stats" class="table-wrap"></div>
+          </article>
+        </div>
+      </section>
+      <section data-page="parameters" hidden>
+        <article class="card">
+          <div class="card-head"><div><p class="upper">Recorded configuration</p><h2>Parameters</h2></div><button class="button small" id="export-parameters">Export parameters CSV</button></div>
+          <div class="toolbar"><label class="search"><span>Search parameters</span><input type="search" id="param-filter" placeholder="e.g. EK3_SRC, FLOW, ARMING"></label>
+          <label class="check"><input type="checkbox" id="changed"> Changed during log</label></div>
+          <p id="parameter-help" class="quiet inset" hidden>Open <strong>Meaning &amp; docs</strong> for a plain-language explanation where available and a link to the ArduPilot reference. Reference values can vary by firmware version.</p>
+          <div id="param-list" class="table-wrap"></div><div id="param-pagination" class="pagination"></div>
+        </article>
+      </section>
+      <section data-page="health" hidden>
+        <article class="card health-page">
+          <div class="card-head"><div><p class="upper" id="health-scope"></p><h2>Flight health</h2></div>
+            <button class="button primary small" id="health-pdf">Print / Save PDF</button>
+          </div>
+          <div id="health-content" aria-live="polite"></div>
+        </article>
+      </section>
+      <section data-page="report" hidden>
+        <article class="card report-card">
+          <div class="card-head"><div><p class="upper">Full recording</p><h2>Flight and log report</h2></div>
+            <div class="report-controls"><button class="button small" id="report-json">Export JSON</button>
+            <button class="button small" id="report-text">Export Markdown</button>
+            <button class="button primary small" id="report-pdf">Print / Save PDF</button></div>
+          </div>
+          <div id="report-content" class="report-content" aria-live="polite"></div>
+        </article>
+      </section>
+    </section>
+  </main>
+  <footer class="frame footer">Flight Analyser <span>·</span> Offline analysis</footer>
+</body>
+</html>
